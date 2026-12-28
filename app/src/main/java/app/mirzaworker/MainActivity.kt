@@ -6,12 +6,17 @@ import android.net.Uri
 import android.os.Bundle
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.util.Base64
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONArray
@@ -51,6 +56,8 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var taskView: TextView
     private lateinit var logView: TextView
+    private lateinit var progressBar: ProgressBar
+    private lateinit var progressText: TextView
 
     private var activeOrderId: Long = -1
     private var activeUrl: String = ""
@@ -64,18 +71,35 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val orange = Color.rgb(255, 138, 61)
+        val cardBg = Color.rgb(13, 16, 23)
+        fun rounded(fill: Int, stroke: Int, radius: Float = 56f, width: Int = 4) =
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radius
+                setColor(fill)
+                setStroke(width, stroke)
+            }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 48, 48, 48)
+            setPadding(56, 64, 56, 64)
+            setBackgroundColor(Color.BLACK)
         }
         fun label(text: String) = TextView(this).apply {
             this.text = text
-            textSize = 15f
-            setPadding(0, 28, 0, 8)
+            textSize = 16f
+            setTextColor(orange)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(8, 40, 8, 12)
         }
         fun input(hint: String, password: Boolean = false, number: Boolean = false) =
             EditText(this).apply {
                 this.hint = hint
+                setHintTextColor(Color.rgb(140, 148, 163))
+                setTextColor(Color.WHITE)
+                textSize = 17f
+                background = rounded(cardBg, Color.rgb(52, 58, 71), 40f, 3)
+                setPadding(40, 34, 40, 34)
                 inputType = when {
                     password -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                     number -> InputType.TYPE_CLASS_NUMBER
@@ -84,22 +108,87 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                )
+                ).apply { setMargins(0, 0, 0, 20) }
             }
-        fun button(text: String, action: () -> Unit) = Button(this).apply {
+        fun button(text: String, primary: Boolean = false, action: () -> Unit) = Button(this).apply {
             this.text = text
+            textSize = if (primary) 19f else 16f
+            typeface = Typeface.DEFAULT_BOLD
+            isAllCaps = false
+            setTextColor(if (primary) Color.BLACK else Color.WHITE)
+            background = if (primary) rounded(orange, orange, 48f, 0)
+                         else rounded(cardBg, Color.rgb(52, 58, 71), 48f, 3)
+            setPadding(32, 30, 32, 30)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, 0, 0, 20) }
             setOnClickListener { action() }
         }
+        fun card(title: String): Pair<LinearLayout, TextView> {
+            val body = TextView(this).apply {
+                textSize = 16f
+                setTextColor(Color.WHITE)
+            }
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(cardBg, orange)
+                setPadding(48, 44, 48, 44)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, 24, 0, 8) }
+                addView(TextView(this@MainActivity).apply {
+                    text = title
+                    textSize = 19f
+                    setTextColor(orange)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(0, 0, 0, 16)
+                })
+                addView(body)
+            }
+            root.addView(box)
+            return box to body
+        }
 
-        root.addView(TextView(this).apply {
-            text = "Mirza Worker"
-            textSize = 26f
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply {
+            text = "PR"
+            textSize = 24f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(24, 28, 38), Color.rgb(52, 58, 71), 36f, 3)
+            layoutParams = LinearLayout.LayoutParams(150, 150)
         })
-        root.addView(TextView(this).apply {
-            text = "Klien PR.SOCIAL Worker API. Follow tetap kamu kerjakan sendiri " +
-                "di Instagram; aplikasi mengambil tugas dan mengonfirmasi selesai."
-            textSize = 14f
+        header.addView(TextView(this).apply {
+            text = "  Akun"
+            textSize = 34f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
         })
+        root.addView(header)
+
+        val (progressCard, progressBody) = card("Progres sesi")
+        progressText = progressBody.apply {
+            text = "0 / 0"
+            textSize = 34f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(orange)
+            progressBackgroundTintList =
+                android.content.res.ColorStateList.valueOf(Color.rgb(28, 33, 45))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 28
+            ).apply { setMargins(0, 24, 0, 0) }
+        }
+        progressCard.addView(progressBar)
 
         root.addView(label("API key pr.social (prsa_…)"))
         keyInput = input("Tempel API key di sini", password = true)
@@ -129,16 +218,14 @@ class MainActivity : Activity() {
         targetInput.setText(prefs.getString("target", "35"))
         root.addView(targetInput)
 
-        root.addView(button("Ambil tugas berikutnya") { startBatch() })
+        root.addView(button("Jalankan", primary = true) { startBatch() })
         root.addView(button("Berhenti setelah tugas ini") {
             batchRunning = false
             log("Sesi dihentikan setelah tugas aktif selesai/dilewati.")
         })
 
-        statusView = TextView(this).apply { textSize = 15f; setPadding(0, 24, 0, 8) }
-        root.addView(statusView)
-        taskView = TextView(this).apply { textSize = 16f; setPadding(0, 8, 0, 8) }
-        root.addView(taskView)
+        statusView = card("Akun & layanan").second
+        taskView = card("Tugas aktif").second.apply { text = "Belum ada tugas." }
 
         root.addView(button("Buka target di Instagram") {
             if (activeUrl.isBlank()) {
@@ -151,11 +238,9 @@ class MainActivity : Activity() {
         root.addView(button("Lewati tugas ini (/ignore)") { releaseTask("/ignore") })
         root.addView(button("Link rusak (/cancel)") { releaseTask("/cancel") })
 
-        root.addView(label("Catatan"))
-        logView = TextView(this).apply { textSize = 13f }
-        root.addView(logView)
+        logView = card("Catatan").second.apply { textSize = 13f }
 
-        setContentView(ScrollView(this).apply { addView(root) })
+        setContentView(ScrollView(this).apply { setBackgroundColor(Color.BLACK); addView(root) })
         if (loadKey() != null) {
             statusView.text = "API key tersimpan terenkripsi di HP ini."
         }
@@ -460,7 +545,11 @@ class MainActivity : Activity() {
             )
             activeOrderId = -1
             activeUrl = ""
-            ui { taskView.text = "Selesai $doneCount/$targetCount." }
+            ui {
+                taskView.text = "Selesai $doneCount/$targetCount."
+                progressText.text = "$doneCount / $targetCount"
+                progressBar.progress = if (targetCount > 0) doneCount * 100 / targetCount else 0
+            }
             if (batchRunning && doneCount < targetCount) {
                 fetchNext()
             } else {
