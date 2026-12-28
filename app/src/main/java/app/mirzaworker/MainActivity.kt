@@ -65,6 +65,7 @@ class MainActivity : Activity() {
     private var doneCount = 0
     private var targetCount = 0
     private var batchRunning = false
+    @Volatile private var busy = false
 
     private val prefs by lazy { getSharedPreferences("mirza_worker", MODE_PRIVATE) }
 
@@ -324,7 +325,7 @@ class MainActivity : Activity() {
             conn.setRequestProperty("Content-Type", "application/json")
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         }
-        val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+        val stream = if (conn.responseCode in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream)
         val text = BufferedReader(InputStreamReader(stream)).use { it.readText() }
         // Error bisnis API ini datang sebagai {"error":"..."} dengan HTTP 200.
         return try {
@@ -335,11 +336,24 @@ class MainActivity : Activity() {
     }
 
     private fun runAsync(block: () -> Unit) {
+        if (busy) { log("Masih memproses, tunggu sebentar."); return }
+        busy = true
         thread {
             try {
                 block()
             } catch (e: Exception) {
-                ui { log("Gagal: ${e.message}") }
+                val msg = when (e) {
+                    is java.net.UnknownHostException ->
+                        "Tidak ada koneksi internet / DNS gagal. Periksa jaringan lalu coba lagi."
+                    is java.net.SocketTimeoutException ->
+                        "Koneksi ke pr.social timeout. Coba lagi sebentar lagi."
+                    is javax.net.ssl.SSLException ->
+                        "Koneksi aman (SSL) ke pr.social gagal. Periksa jam/tanggal HP."
+                    else -> "Gagal: ${e.message ?: e.javaClass.simpleName}"
+                }
+                ui { log(msg) }
+            } finally {
+                busy = false
             }
         }
     }
